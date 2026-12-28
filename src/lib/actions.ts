@@ -1,0 +1,217 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
+import {
+  createEventInputSchema,
+  loginSchema,
+  parseGhsToPesewas,
+  sanitizeNextPath,
+  signupSchema,
+} from "@/lib/validation";
+
+export interface AuthActionState {
+  error?: string;
+  message?: string;
+}
+
+export interface CreateEventActionState {
+  error?: string;
+  fieldErrors?: Record<string, string>;
+}
+
+async function getOrigin(): Promise<string> {
+  const headerList = await headers();
+  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
+  const protocol = headerList.get("x-forwarded-proto") ?? "http";
+  if (!host) {
+    return "http://localhost:3000";
+  }
+  return `${protocol}://${host}`;
+}
+
+export async function signInAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Supabase is not configured yet. Copy .env.example to .env.local and add your Supabase URL and key.",
+    };
+  }
+
+  const parsed = loginSchema.safeParse({
+    email: String(formData.get("email") ?? ""),
+    password: String(formData.get("password") ?? ""),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid login details." };
+  }
+
+  const nextPath = sanitizeNextPath(String(formData.get("next") ?? "/"));
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/", "layout");
+  redirect(nextPath);
+}
+
+export async function signUpAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Supabase is not configured yet. Copy .env.example to .env.local and add your Supabase URL and key.",
+    };
+  }
+
+  const parsed = signupSchema.safeParse({
+    email: String(formData.get("email") ?? ""),
+    password: String(formData.get("password") ?? ""),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Invalid sign-up details." };
+  }
+
+  const nextPath = sanitizeNextPath(String(formData.get("next") ?? "/"));
+  const origin = await getOrigin();
+  const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    options: {
+      emailRedirectTo,
+    },
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  if (data.session) {
+    revalidatePath("/", "layout");
+    redirect(nextPath);
+  }
+
+  return {
+    message:
+      "Account created! Check your email inbox for a confirmation link before logging in.",
+  };
+}
+
+export async function signOutAction(): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  }
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+export async function createEventAction(
+  _prevState: CreateEventActionState,
+  formData: FormData
+): Promise<CreateEventActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Supabase is not configured yet. Copy .env.example to .env.local and add your Supabase URL and key.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login?next=/events/new");
+  }
+
+  const rawTicketTypes = String(formData.get("ticketTypesJson") ?? "[]");
+  let parsedTicketsInput: unknown = [];
+  try {
+    parsedTicketsInput = JSON.parse(rawTicketTypes);
+  } catch {
+    return { error: "Could not read ticket types. Please check your entries and try again." };
+  }
+
+  const rawInput = {
+    name: String(formData.get("name") ?? ""),
+    description: String(formData.get("description") ?? ""),
+    eventDateIso: String(formData.get("eventDateIso") ?? ""),
+    venue: String(formData.get("venue") ?? ""),
+    capacity: String(formData.get("capacity") ?? ""),
+    ticketTypes: parsedTicketsInput,
+  };
+
+  const parsed = createEventInputSchema.safeParse(rawInput);
+
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join(".");
+      if (key && !fieldErrors[key]) {
+        fieldErrors[key] = issue.message;
+      }
+    }
+    return {
+      error: parsed.error.issues[0]?.message ?? "Please fix the highlighted fields.",
+      fieldErrors,
+    };
+  }
+
+  const eventDate = new Date(parsed.data.eventDateIso);
+  if (eventDate.getTime() <= Date.now()) {
+    const message = "Event date and time must be in the future.";
+    return {
+      error: message,
+      fieldErrors: { eventDateIso: message },
+    };
+  }
+
+  const ticketPayload = parsed.data.ticketTypes.map((tier) => {
+    const pesewas = parseGhsToPesewas(tier.price);
+    return {
+      name: tier.name,
+      price_pesewas: pesewas ?? 0,
+    };
+  });
+
+  const { data: eventId, error } = await supabase.rpc("create_event_with_tickets", {
+    p_name: parsed.data.name,
+    p_description: parsed.data.description || null,
+    p_event_date: eventDate.toISOString(),
+    p_venue: parsed.data.venue,
+    p_capacity: parsed.data.capacity,
+    p_ticket_types: ticketPayload,
+  });
+
+  if (error || !eventId) {
+    return {
+      error:
+        error?.message ??
+        "Could not create your event. Confirm you ran the SQL migration in Supabase.",
+    };
+  }
+
+  revalidatePath("/");
+  redirect(`/events/${eventId}?created=1`);
+}
