@@ -145,6 +145,20 @@ export const claimFreeTicketsSchema = z.object({
     ),
 });
 
+export const checkInCodeSchema = z.object({
+  eventId: z.string().uuid("Invalid event."),
+  code: z
+    .string()
+    .trim()
+    .min(1, "Enter or scan a ticket code.")
+    .max(200, "Ticket code is too long."),
+});
+
+export const walkInDeltaSchema = z.object({
+  eventId: z.string().uuid("Invalid event."),
+  delta: z.union([z.literal(1), z.literal(-1)]),
+});
+
 export type CreateEventFormValues = {
   name: string;
   description: string;

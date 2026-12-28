@@ -104,12 +104,13 @@ export async function listMyTickets(): Promise<{
 
 export async function getMyEventTicketStatus(eventId: string): Promise<{
   isAuthenticated: boolean;
+  userId: string | null;
   claimedCount: number;
 }> {
   await io();
 
   if (!isSupabaseConfigured()) {
-    return { isAuthenticated: false, claimedCount: 0 };
+    return { isAuthenticated: false, userId: null, claimedCount: 0 };
   }
 
   const supabase = await createClient();
@@ -118,7 +119,7 @@ export async function getMyEventTicketStatus(eventId: string): Promise<{
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { isAuthenticated: false, claimedCount: 0 };
+    return { isAuthenticated: false, userId: null, claimedCount: 0 };
   }
 
   const { count, error } = await supabase
@@ -128,8 +129,8 @@ export async function getMyEventTicketStatus(eventId: string): Promise<{
     .eq("user_id", user.id);
 
   if (error) {
-    return { isAuthenticated: true, claimedCount: 0 };
+    return { isAuthenticated: true, userId: user.id, claimedCount: 0 };
   }
 
-  return { isAuthenticated: true, claimedCount: count ?? 0 };
+  return { isAuthenticated: true, userId: user.id, claimedCount: count ?? 0 };
 }

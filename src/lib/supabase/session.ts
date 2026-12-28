@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv } from "./env";
 
 const PROTECTED_PATHS = ["/events/new", "/tickets"];
+const CHECKIN_PATH_PATTERN = /^\/events\/[^/]+\/checkin(?:\/|$)/;
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -39,9 +40,10 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PATHS.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
+  const isProtected =
+    PROTECTED_PATHS.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    ) || CHECKIN_PATH_PATTERN.test(pathname);
 
   if (!user && isProtected) {
     const loginUrl = request.nextUrl.clone();

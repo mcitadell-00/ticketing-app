@@ -9,6 +9,7 @@ import {
   Clock,
   Info,
   MapPin,
+  ScanLine,
   Ticket,
   Users,
 } from "lucide-react";
@@ -70,7 +71,10 @@ async function EventDetailContent({
 
   const past = isPastEvent(event.event_date, nowMs);
   const eventSoldOut = event.event_remaining <= 0;
-  const { isAuthenticated, claimedCount } = await getMyEventTicketStatus(event.id);
+  const { isAuthenticated, userId, claimedCount } = await getMyEventTicketStatus(
+    event.id
+  );
+  const isCreator = isAuthenticated && userId === event.created_by;
   const userRemainingAllowance = Math.max(
     MAX_TICKETS_PER_USER_PER_EVENT - claimedCount,
     0
@@ -93,22 +97,36 @@ async function EventDetailContent({
 
       <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs">
         <div className="bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-5 py-7 text-white sm:px-8 sm:py-9">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
-              {past
-                ? "Event ended"
-                : eventSoldOut
-                  ? "Sold out"
-                  : "Upcoming event"}
-            </span>
-            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-teal-50">
-              {event.ticket_types.length}{" "}
-              {event.ticket_types.length === 1 ? "ticket tier" : "ticket tiers"}
-            </span>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+                  {past
+                    ? "Event ended"
+                    : eventSoldOut
+                      ? "Sold out"
+                      : "Upcoming event"}
+                </span>
+                <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-teal-50">
+                  {event.ticket_types.length}{" "}
+                  {event.ticket_types.length === 1 ? "ticket tier" : "ticket tiers"}
+                </span>
+              </div>
+              <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
+                {event.name}
+              </h1>
+            </div>
+
+            {isCreator && (
+              <Link
+                href={`/events/${event.id}/checkin`}
+                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-teal-800 shadow-xs transition hover:bg-teal-50"
+              >
+                <ScanLine className="h-4 w-4" />
+                Gate Check-in
+              </Link>
+            )}
           </div>
-          <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            {event.name}
-          </h1>
         </div>
 
         <div className="grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.15fr_1fr]">

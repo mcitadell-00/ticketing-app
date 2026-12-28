@@ -5,13 +5,16 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import type { CheckInResult, GateStats } from "@/lib/types";
 import {
+  checkInCodeSchema,
   claimFreeTicketsSchema,
   createEventInputSchema,
   loginSchema,
   parseGhsToPesewas,
   sanitizeNextPath,
   signupSchema,
+  walkInDeltaSchema,
 } from "@/lib/validation";
 
 export interface AuthActionState {
@@ -269,4 +272,99 @@ export async function claimFreeTicketsAction(
   revalidatePath(`/events/${parsed.data.eventId}`);
   revalidatePath("/tickets");
   redirect(`/tickets?claimed=${claimedCount}`);
+}
+
+export async function checkInTicketAction(
+  eventId: string,
+  code: string
+): Promise<{ result?: CheckInResult; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured yet." };
+  }
+
+  const parsed = checkInCodeSchema.safeParse({ eventId, code });
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Enter a valid ticket code." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Please log in to check tickets in." };
+  }
+
+  const { data, error } = await supabase.rpc("check_in_ticket", {
+    p_event_id: parsed.data.eventId,
+    p_code: parsed.data.code,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { result: data as CheckInResult };
+}
+
+export async function adjustWalkInAction(
+  eventId: string,
+  delta: 1 | -1
+): Promise<{ stats?: GateStats; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured yet." };
+  }
+
+  const parsed = walkInDeltaSchema.safeParse({ eventId, delta });
+  if (!parsed.success) {
+    return { error: "Invalid walk-in adjustment." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Please log in to update walk-ins." };
+  }
+
+  const { data, error } = await supabase.rpc("adjust_walk_in_count", {
+    p_event_id: parsed.data.eventId,
+    p_delta: parsed.data.delta,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { stats: data as GateStats };
+}
+
+export async function refreshGateStatsAction(
+  eventId: string
+): Promise<{ stats?: GateStats; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured yet." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Please log in to view gate stats." };
+  }
+
+  const { data, error } = await supabase.rpc("get_event_gate_stats", {
+    p_event_id: eventId,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { stats: data as GateStats };
 }

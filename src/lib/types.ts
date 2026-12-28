@@ -73,3 +73,50 @@ export interface ClaimedTicketRecord {
     price_pesewas: number;
   } | null;
 }
+
+export interface GateTierStat {
+  ticket_type_id: string;
+  name: string;
+  price_pesewas: number;
+  quantity_limit: number;
+  claimed: number;
+  checked_in: number;
+  not_yet_arrived: number;
+}
+
+export interface RecentCheckIn {
+  short_code: string;
+  tier_name: string;
+  checked_in_at: string;
+}
+
+export interface GateStats {
+  event_id: string;
+  event_name: string;
+  event_date: string;
+  venue: string;
+  capacity: number;
+  tickets_claimed: number;
+  tickets_checked_in: number;
+  not_yet_arrived: number;
+  walk_in_count: number;
+  total_entered: number;
+  tier_breakdown: GateTierStat[];
+  recent_check_ins: RecentCheckIn[];
+}
+
+export type CheckInStatus =
+  | "checked_in"
+  | "already_checked_in"
+  | "wrong_event"
+  | "invalid"
+  | "ambiguous";
+
+export interface CheckInResult {
+  status: CheckInStatus;
+  message: string;
+  short_code?: string;
+  tier_name?: string;
+  checked_in_at?: string;
+  stats: GateStats;
+}
