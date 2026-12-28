@@ -3,8 +3,25 @@ export interface TicketTypeRecord {
   event_id: string;
   name: string;
   price_pesewas: number;
+  quantity_limit: number;
   sort_order: number;
   created_at: string;
+}
+
+export interface TicketAvailabilityRow {
+  ticket_type_id: string;
+  event_id: string;
+  quantity_limit: number;
+  tier_claimed: number;
+  tier_remaining: number;
+  event_capacity: number;
+  event_claimed: number;
+  event_remaining: number;
+}
+
+export interface TicketTypeWithAvailability extends TicketTypeRecord {
+  tier_claimed: number;
+  tier_remaining: number;
 }
 
 export interface EventRecord {
@@ -17,7 +34,9 @@ export interface EventRecord {
   capacity: number;
   created_at: string;
   updated_at: string;
-  ticket_types: TicketTypeRecord[];
+  ticket_types: TicketTypeWithAvailability[];
+  event_claimed: number;
+  event_remaining: number;
 }
 
 export interface EventSummary {
@@ -27,5 +46,30 @@ export interface EventSummary {
   event_date: string;
   venue: string;
   capacity: number;
-  ticket_types: Pick<TicketTypeRecord, "id" | "name" | "price_pesewas" | "sort_order">[];
+  ticket_types: Pick<
+    TicketTypeRecord,
+    "id" | "name" | "price_pesewas" | "quantity_limit" | "sort_order"
+  >[];
+  event_claimed: number;
+  event_remaining: number;
+}
+
+export interface ClaimedTicketRecord {
+  id: string;
+  event_id: string;
+  ticket_type_id: string;
+  user_id: string;
+  qr_token: string;
+  claimed_at: string;
+  event: {
+    id: string;
+    name: string;
+    event_date: string;
+    venue: string;
+  } | null;
+  ticket_type: {
+    id: string;
+    name: string;
+    price_pesewas: number;
+  } | null;
 }

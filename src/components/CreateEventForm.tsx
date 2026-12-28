@@ -14,6 +14,7 @@ interface TicketDraft {
   id: number;
   name: string;
   price: string;
+  quantityLimit: string;
 }
 
 const initialState: CreateEventActionState = {};
@@ -31,7 +32,7 @@ export function CreateEventForm() {
   const [capacity, setCapacity] = useState("");
   const [nextRowId, setNextRowId] = useState(2);
   const [tickets, setTickets] = useState<TicketDraft[]>([
-    { id: 1, name: "General Admission", price: "" },
+    { id: 1, name: "General Admission", price: "", quantityLimit: "" },
   ]);
 
   const eventDateIso = (() => {
@@ -41,12 +42,19 @@ export function CreateEventForm() {
   })();
 
   const ticketTypesJson = JSON.stringify(
-    tickets.map(({ name: tierName, price }) => ({ name: tierName, price }))
+    tickets.map(({ name: tierName, price, quantityLimit }) => ({
+      name: tierName,
+      price,
+      quantityLimit,
+    }))
   );
 
   function addTicketRow() {
     if (tickets.length >= MAX_TICKET_TYPES) return;
-    setTickets((prev) => [...prev, { id: nextRowId, name: "", price: "" }]);
+    setTickets((prev) => [
+      ...prev,
+      { id: nextRowId, name: "", price: "", quantityLimit: "" },
+    ]);
     setNextRowId((prev) => prev + 1);
   }
 
@@ -55,7 +63,11 @@ export function CreateEventForm() {
     setTickets((prev) => prev.filter((row) => row.id !== id));
   }
 
-  function updateTicketRow(id: number, field: "name" | "price", value: string) {
+  function updateTicketRow(
+    id: number,
+    field: "name" | "price" | "quantityLimit",
+    value: string
+  ) {
     setTickets((prev) =>
       prev.map((row) => (row.id === id ? { ...row, [field]: value } : row))
     );
@@ -223,7 +235,7 @@ export function CreateEventForm() {
               <span className="text-red-600">*</span>
             </legend>
             <p className="text-xs text-slate-500">
-              Enter <span className="font-medium">0</span> for a Free ticket tier.
+              Enter <span className="font-medium">0</span> for a Free ticket tier. Each tier&apos;s quantity limit cannot exceed total event capacity.
             </p>
           </div>
           <button
@@ -241,13 +253,14 @@ export function CreateEventForm() {
           {tickets.map((ticket, index) => {
             const nameError = fieldErrors[`ticketTypes.${index}.name`];
             const priceError = fieldErrors[`ticketTypes.${index}.price`];
+            const limitError = fieldErrors[`ticketTypes.${index}.quantityLimit`];
 
             return (
               <div
                 key={ticket.id}
                 className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
               >
-                <div className="grid gap-3 sm:grid-cols-[1fr_11rem_auto] sm:items-end">
+                <div className="grid gap-3 sm:grid-cols-[1fr_9.5rem_7.5rem_auto] sm:items-end">
                   <div className="space-y-1">
                     <label
                       htmlFor={`ticket-name-${ticket.id}`}
@@ -298,6 +311,34 @@ export function CreateEventForm() {
                     </div>
                   </div>
 
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`ticket-limit-${ticket.id}`}
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Qty limit
+                    </label>
+                    <input
+                      id={`ticket-limit-${ticket.id}`}
+                      type="number"
+                      min={1}
+                      max={capacity ? Number(capacity) : 1000000}
+                      step={1}
+                      inputMode="numeric"
+                      required
+                      value={ticket.quantityLimit}
+                      onChange={(e) =>
+                        updateTicketRow(
+                          ticket.id,
+                          "quantityLimit",
+                          e.target.value
+                        )
+                      }
+                      placeholder={capacity || "e.g. 50"}
+                      className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                    />
+                  </div>
+
                   <button
                     type="button"
                     onClick={() => removeTicketRow(ticket.id)}
@@ -315,9 +356,9 @@ export function CreateEventForm() {
                   </button>
                 </div>
 
-                {(nameError || priceError) && (
+                {(nameError || priceError || limitError) && (
                   <p className="mt-2 text-xs font-medium text-red-600">
-                    {nameError ?? priceError}
+                    {nameError ?? priceError ?? limitError}
                   </p>
                 )}
               </div>

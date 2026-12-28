@@ -55,8 +55,16 @@ async function HeaderAuthControls() {
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
       <Link
+        href="/tickets"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 sm:px-3"
+      >
+        <Ticket className="h-4 w-4 shrink-0 sm:hidden" />
+        <span className="hidden sm:inline">My Tickets</span>
+        <span className="sm:hidden">Tickets</span>
+      </Link>
+      <Link
         href="/events/new"
-        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 text-sm font-semibold text-white transition hover:bg-teal-800"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white transition hover:bg-teal-800 sm:px-3.5"
       >
         <Plus className="h-4 w-4 shrink-0" />
         <span className="hidden sm:inline">Create Event</span>
@@ -67,7 +75,7 @@ async function HeaderAuthControls() {
           type="submit"
           aria-label="Log out"
           title={`Log out (${user.email ?? "account"})`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-900"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 hover:text-slate-900 sm:px-3"
         >
           <LogOut className="h-4 w-4 shrink-0" />
           <span className="hidden sm:inline">Log out</span>

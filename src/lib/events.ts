@@ -1,7 +1,13 @@
 import { io } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
-import type { EventRecord, EventSummary } from "@/lib/types";
+import type {
+  EventRecord,
+  EventSummary,
+  TicketAvailabilityRow,
+  TicketTypeRecord,
+  TicketTypeWithAvailability,
+} from "@/lib/types";
 
 export interface ListEventsOptions {
   query?: string;
@@ -34,7 +40,7 @@ export async function listEvents(
   let queryBuilder = supabase
     .from("events")
     .select(
-      "id, name, description, event_date, venue, capacity, ticket_types ( id, name, price_pesewas, sort_order )"
+      "id, name, description, event_date, venue, capacity, ticket_types ( id, name, price_pesewas, quantity_limit, sort_order )"
     )
     .order("event_date", { ascending: true })
     .order("sort_order", { referencedTable: "ticket_types", ascending: true });
@@ -61,8 +67,55 @@ export async function listEvents(
     };
   }
 
+  const rawEvents = (data ?? []) as Array<
+    Omit<EventSummary, "event_claimed" | "event_remaining">
+  >;
+
+  if (rawEvents.length === 0) {
+    return { events: [], error: null, configured: true, nowMs };
+  }
+
+  const eventIds = rawEvents.map((e) => e.id);
+  const { data: availabilityRows, error: availError } = await supabase.rpc(
+    "get_ticket_availability",
+    { p_event_ids: eventIds }
+  );
+
+  if (availError) {
+    return {
+      events: rawEvents.map((e) => ({
+        ...e,
+        event_claimed: 0,
+        event_remaining: e.capacity,
+      })),
+      error: `Run supabase/migrations/0002_stage2_free_tickets.sql to enable availability tracking (${availError.message})`,
+      configured: true,
+      nowMs,
+    };
+  }
+
+  const eventAvailability = new Map<
+    string,
+    { event_claimed: number; event_remaining: number }
+  >();
+  for (const row of (availabilityRows ?? []) as TicketAvailabilityRow[]) {
+    eventAvailability.set(row.event_id, {
+      event_claimed: row.event_claimed,
+      event_remaining: row.event_remaining,
+    });
+  }
+
+  const events: EventSummary[] = rawEvents.map((e) => {
+    const counts = eventAvailability.get(e.id);
+    return {
+      ...e,
+      event_claimed: counts?.event_claimed ?? 0,
+      event_remaining: counts?.event_remaining ?? e.capacity,
+    };
+  });
+
   return {
-    events: (data ?? []) as EventSummary[],
+    events,
     error: null,
     configured: true,
     nowMs,
@@ -93,7 +146,7 @@ export async function getEventById(id: string): Promise<{
   const { data, error } = await supabase
     .from("events")
     .select(
-      "id, created_by, name, description, event_date, venue, capacity, created_at, updated_at, ticket_types ( id, event_id, name, price_pesewas, sort_order, created_at )"
+      "id, created_by, name, description, event_date, venue, capacity, created_at, updated_at, ticket_types ( id, event_id, name, price_pesewas, quantity_limit, sort_order, created_at )"
     )
     .eq("id", id)
     .order("sort_order", { referencedTable: "ticket_types", ascending: true })
@@ -103,8 +156,57 @@ export async function getEventById(id: string): Promise<{
     return { event: null, error: error.message, configured: true, nowMs };
   }
 
+  if (!data) {
+    return { event: null, error: null, configured: true, nowMs };
+  }
+
+  const rawEvent = data as Omit<
+    EventRecord,
+    "ticket_types" | "event_claimed" | "event_remaining"
+  > & { ticket_types: TicketTypeRecord[] };
+
+  const { data: availabilityRows, error: availError } = await supabase.rpc(
+    "get_ticket_availability",
+    { p_event_ids: [rawEvent.id] }
+  );
+
+  if (availError) {
+    return {
+      event: null,
+      error: `Run supabase/migrations/0002_stage2_free_tickets.sql to enable ticket availability (${availError.message})`,
+      configured: true,
+      nowMs,
+    };
+  }
+
+  const rows = (availabilityRows ?? []) as TicketAvailabilityRow[];
+  const byTierId = new Map<string, TicketAvailabilityRow>();
+  let eventClaimed = 0;
+  let eventRemaining = rawEvent.capacity;
+
+  for (const row of rows) {
+    byTierId.set(row.ticket_type_id, row);
+    eventClaimed = row.event_claimed;
+    eventRemaining = row.event_remaining;
+  }
+
+  const ticketTypesWithAvailability: TicketTypeWithAvailability[] =
+    rawEvent.ticket_types.map((tier) => {
+      const counts = byTierId.get(tier.id);
+      return {
+        ...tier,
+        tier_claimed: counts?.tier_claimed ?? 0,
+        tier_remaining: counts?.tier_remaining ?? tier.quantity_limit,
+      };
+    });
+
   return {
-    event: (data as EventRecord | null) ?? null,
+    event: {
+      ...rawEvent,
+      ticket_types: ticketTypesWithAvailability,
+      event_claimed: eventClaimed,
+      event_remaining: eventRemaining,
+    },
     error: null,
     configured: true,
     nowMs,

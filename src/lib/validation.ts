@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const GHS_PRICE_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const MAX_PRICE_PESEWAS = 1_000_000_000; // GH₵10,000,000.00
+export const MAX_TICKETS_PER_USER_PER_EVENT = 4;
 
 /**
  * Converts a GH₵ string (e.g. "0", "50", "150.5", "150.50") to exact integer pesewas.
@@ -57,47 +58,91 @@ export const ticketTypeInputSchema = z.object({
     .refine((value) => parseGhsToPesewas(value) !== null, {
       message: "Enter a valid non-negative GH₵ amount (up to 2 decimal places).",
     }),
-});
-
-export const createEventInputSchema = z.object({
-  name: z
+  quantityLimit: z
     .string()
     .trim()
-    .min(1, "Enter an event name.")
-    .max(120, "Event name must be 120 characters or fewer."),
-  description: z
-    .string()
-    .trim()
-    .max(2000, "Description must be 2,000 characters or fewer.")
-    .optional()
-    .default(""),
-  eventDateIso: z
-    .string()
-    .trim()
-    .min(1, "Choose the event date and time.")
-    .refine((value) => !Number.isNaN(Date.parse(value)), {
-      message: "Choose a valid date and time.",
-    }),
-  venue: z
-    .string()
-    .trim()
-    .min(1, "Enter the event venue.")
-    .max(200, "Venue must be 200 characters or fewer."),
-  capacity: z
-    .string()
-    .trim()
-    .min(1, "Enter the event capacity.")
+    .min(1, "Enter a quantity limit.")
     .refine((value) => /^\d+$/.test(value), {
-      message: "Capacity must be a whole number.",
+      message: "Quantity limit must be a whole number.",
     })
     .transform((value) => Number(value))
     .refine((value) => Number.isSafeInteger(value) && value >= 1 && value <= 1_000_000, {
-      message: "Capacity must be between 1 and 1,000,000.",
+      message: "Quantity limit must be between 1 and 1,000,000.",
     }),
-  ticketTypes: z
-    .array(ticketTypeInputSchema)
-    .min(1, "Add at least one ticket type.")
-    .max(20, "You can add up to 20 ticket types."),
+});
+
+export const createEventInputSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Enter an event name.")
+      .max(120, "Event name must be 120 characters or fewer."),
+    description: z
+      .string()
+      .trim()
+      .max(2000, "Description must be 2,000 characters or fewer.")
+      .optional()
+      .default(""),
+    eventDateIso: z
+      .string()
+      .trim()
+      .min(1, "Choose the event date and time.")
+      .refine((value) => !Number.isNaN(Date.parse(value)), {
+        message: "Choose a valid date and time.",
+      }),
+    venue: z
+      .string()
+      .trim()
+      .min(1, "Enter the event venue.")
+      .max(200, "Venue must be 200 characters or fewer."),
+    capacity: z
+      .string()
+      .trim()
+      .min(1, "Enter the event capacity.")
+      .refine((value) => /^\d+$/.test(value), {
+        message: "Capacity must be a whole number.",
+      })
+      .transform((value) => Number(value))
+      .refine((value) => Number.isSafeInteger(value) && value >= 1 && value <= 1_000_000, {
+        message: "Capacity must be between 1 and 1,000,000.",
+      }),
+    ticketTypes: z
+      .array(ticketTypeInputSchema)
+      .min(1, "Add at least one ticket type.")
+      .max(20, "You can add up to 20 ticket types."),
+  })
+  .superRefine((data, ctx) => {
+    data.ticketTypes.forEach((tier, index) => {
+      if (tier.quantityLimit > data.capacity) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ticketTypes", index, "quantityLimit"],
+          message: `Quantity limit cannot exceed event capacity (${data.capacity}).`,
+        });
+      }
+    });
+  });
+
+export const claimFreeTicketsSchema = z.object({
+  eventId: z.string().uuid("Invalid event."),
+  ticketTypeId: z.string().uuid("Invalid ticket type."),
+  quantity: z
+    .string()
+    .trim()
+    .refine((value) => /^\d+$/.test(value), {
+      message: "Choose a valid ticket quantity.",
+    })
+    .transform((value) => Number(value))
+    .refine(
+      (value) =>
+        Number.isSafeInteger(value) &&
+        value >= 1 &&
+        value <= MAX_TICKETS_PER_USER_PER_EVENT,
+      {
+        message: `You can claim between 1 and ${MAX_TICKETS_PER_USER_PER_EVENT} tickets at a time.`,
+      }
+    ),
 });
 
 export type CreateEventFormValues = {
@@ -106,7 +151,7 @@ export type CreateEventFormValues = {
   eventDateIso: string;
   venue: string;
   capacity: string;
-  ticketTypes: Array<{ name: string; price: string }>;
+  ticketTypes: Array<{ name: string; price: string; quantityLimit: string }>;
 };
 
 export function sanitizeNextPath(nextPath: string | null | undefined): string {

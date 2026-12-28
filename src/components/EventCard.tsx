@@ -15,6 +15,7 @@ interface EventCardProps {
 
 export function EventCard({ event, nowMs }: EventCardProps) {
   const past = isPastEvent(event.event_date, nowMs);
+  const soldOut = !past && event.event_remaining <= 0;
   const tierCount = event.ticket_types.length;
   const startingPrice = formatStartingPrice(event.ticket_types);
 
@@ -28,11 +29,15 @@ export function EventCard({ event, nowMs }: EventCardProps) {
           <h2 className="line-clamp-2 text-lg font-semibold leading-snug text-slate-900 group-hover:text-teal-800">
             {event.name}
           </h2>
-          {past && (
+          {past ? (
             <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
               Past
             </span>
-          )}
+          ) : soldOut ? (
+            <span className="shrink-0 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+              Sold out
+            </span>
+          ) : null}
         </div>
 
         <dl className="space-y-2 text-sm text-slate-600">
@@ -46,7 +51,10 @@ export function EventCard({ event, nowMs }: EventCardProps) {
           </div>
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 shrink-0 text-teal-700" />
-            <dd>Capacity: {formatCapacity(event.capacity)}</dd>
+            <dd>
+              {formatCapacity(event.event_remaining)} of{" "}
+              {formatCapacity(event.capacity)} left
+            </dd>
           </div>
         </dl>
       </div>

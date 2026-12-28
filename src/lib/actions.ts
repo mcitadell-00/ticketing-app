@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import {
+  claimFreeTicketsSchema,
   createEventInputSchema,
   loginSchema,
   parseGhsToPesewas,
@@ -21,6 +22,10 @@ export interface AuthActionState {
 export interface CreateEventActionState {
   error?: string;
   fieldErrors?: Record<string, string>;
+}
+
+export interface ClaimTicketActionState {
+  error?: string;
 }
 
 async function getOrigin(): Promise<string> {
@@ -192,6 +197,7 @@ export async function createEventAction(
     return {
       name: tier.name,
       price_pesewas: pesewas ?? 0,
+      quantity_limit: tier.quantityLimit,
     };
   });
 
@@ -208,10 +214,59 @@ export async function createEventAction(
     return {
       error:
         error?.message ??
-        "Could not create your event. Confirm you ran the SQL migration in Supabase.",
+        "Could not create your event. Confirm you ran the SQL migrations in Supabase.",
     };
   }
 
   revalidatePath("/");
   redirect(`/events/${eventId}?created=1`);
+}
+
+export async function claimFreeTicketsAction(
+  _prevState: ClaimTicketActionState,
+  formData: FormData
+): Promise<ClaimTicketActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error:
+        "Supabase is not configured yet. Copy .env.example to .env.local and add your Supabase URL and key.",
+    };
+  }
+
+  const parsed = claimFreeTicketsSchema.safeParse({
+    eventId: String(formData.get("eventId") ?? ""),
+    ticketTypeId: String(formData.get("ticketTypeId") ?? ""),
+    quantity: String(formData.get("quantity") ?? "1"),
+  });
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Please check your ticket selection.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/events/${parsed.data.eventId}`)}`);
+  }
+
+  const { data, error } = await supabase.rpc("claim_free_tickets", {
+    p_ticket_type_id: parsed.data.ticketTypeId,
+    p_quantity: parsed.data.quantity,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  const claimedCount = Array.isArray(data) ? data.length : parsed.data.quantity;
+
+  revalidatePath("/");
+  revalidatePath(`/events/${parsed.data.eventId}`);
+  revalidatePath("/tickets");
+  redirect(`/tickets?claimed=${claimedCount}`);
 }

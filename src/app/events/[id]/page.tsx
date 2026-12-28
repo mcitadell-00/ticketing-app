@@ -12,6 +12,7 @@ import {
   Ticket,
   Users,
 } from "lucide-react";
+import { ClaimTicketButton } from "@/components/ClaimTicketButton";
 import { SupabaseSetupNotice } from "@/components/SupabaseSetupNotice";
 import { getEventById } from "@/lib/events";
 import {
@@ -21,6 +22,8 @@ import {
   formatPriceFromPesewas,
   isPastEvent,
 } from "@/lib/format";
+import { getMyEventTicketStatus } from "@/lib/tickets";
+import { MAX_TICKETS_PER_USER_PER_EVENT } from "@/lib/validation";
 
 interface EventDetailPageProps {
   params: Promise<{ id: string }>;
@@ -66,6 +69,13 @@ async function EventDetailContent({
   }
 
   const past = isPastEvent(event.event_date, nowMs);
+  const eventSoldOut = event.event_remaining <= 0;
+  const { isAuthenticated, claimedCount } = await getMyEventTicketStatus(event.id);
+  const userRemainingAllowance = Math.max(
+    MAX_TICKETS_PER_USER_PER_EVENT - claimedCount,
+    0
+  );
+  const userLimitReached = isAuthenticated && userRemainingAllowance <= 0;
 
   return (
     <div className="space-y-6">
@@ -85,7 +95,11 @@ async function EventDetailContent({
         <div className="bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-5 py-7 text-white sm:px-8 sm:py-9">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
-              {past ? "Past event" : "Upcoming event"}
+              {past
+                ? "Event ended"
+                : eventSoldOut
+                  ? "Sold out"
+                  : "Upcoming event"}
             </span>
             <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-teal-50">
               {event.ticket_types.length}{" "}
@@ -97,7 +111,7 @@ async function EventDetailContent({
           </h1>
         </div>
 
-        <div className="grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.25fr_1fr]">
+        <div className="grid gap-8 p-5 sm:p-8 lg:grid-cols-[1.15fr_1fr]">
           <div className="space-y-6">
             <dl className="grid gap-4 sm:grid-cols-2">
               <div className="flex items-start gap-3 rounded-2xl bg-slate-50 p-4">
@@ -140,10 +154,11 @@ async function EventDetailContent({
                 <Users className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
                 <div>
                   <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                    Capacity
+                    Event capacity &amp; availability
                   </dt>
                   <dd className="mt-0.5 text-sm font-semibold text-slate-900">
-                    {formatCapacity(event.capacity)} guests
+                    {formatCapacity(event.event_remaining)} of{" "}
+                    {formatCapacity(event.capacity)} spots remaining
                   </dd>
                 </div>
               </div>
@@ -163,33 +178,108 @@ async function EventDetailContent({
 
           <aside className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5">
-              <div className="flex items-center gap-2">
-                <Ticket className="h-5 w-5 text-teal-700" />
-                <h2 className="text-base font-semibold text-slate-900">
-                  Ticket types &amp; prices
-                </h2>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Ticket className="h-5 w-5 text-teal-700" />
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Tickets
+                  </h2>
+                </div>
+                <span className="text-xs font-medium text-slate-500">
+                  Max {MAX_TICKETS_PER_USER_PER_EVENT} per person
+                </span>
               </div>
 
-              <ul className="mt-4 divide-y divide-slate-200">
-                {event.ticket_types.map((tier) => (
-                  <li
-                    key={tier.id}
-                    className="flex items-center justify-between gap-4 py-3.5 first:pt-1 last:pb-1"
+              {isAuthenticated && claimedCount > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-900">
+                  <span className="font-medium">
+                    {userLimitReached
+                      ? `Limit reached (${claimedCount} of ${MAX_TICKETS_PER_USER_PER_EVENT} claimed)`
+                      : `You have ${claimedCount} of ${MAX_TICKETS_PER_USER_PER_EVENT} tickets for this event`}
+                  </span>
+                  <Link
+                    href="/tickets"
+                    className="font-semibold text-teal-800 underline hover:text-teal-950"
                   >
-                    <span className="text-sm font-medium text-slate-800">
-                      {tier.name}
-                    </span>
-                    <span className="shrink-0 text-base font-bold text-slate-900">
-                      {formatPriceFromPesewas(tier.price_pesewas)}
-                    </span>
-                  </li>
-                ))}
+                    View My Tickets
+                  </Link>
+                </div>
+              )}
+
+              <ul className="mt-4 space-y-3">
+                {event.ticket_types.map((tier) => {
+                  const isFree = tier.price_pesewas === 0;
+                  const effectiveRemaining = Math.min(
+                    tier.tier_remaining,
+                    event.event_remaining
+                  );
+                  const tierSoldOut = tier.tier_remaining <= 0 || eventSoldOut;
+                  const maxClaimable = Math.min(
+                    isAuthenticated
+                      ? userRemainingAllowance
+                      : MAX_TICKETS_PER_USER_PER_EVENT,
+                    effectiveRemaining
+                  );
+
+                  return (
+                    <li
+                      key={tier.id}
+                      className="rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-semibold text-slate-900">
+                            {tier.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {tierSoldOut
+                              ? "0 remaining"
+                              : `${formatCapacity(tier.tier_remaining)} of ${formatCapacity(tier.quantity_limit)} left`}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 text-base font-bold ${
+                            isFree ? "text-teal-700" : "text-slate-900"
+                          }`}
+                        >
+                          {formatPriceFromPesewas(tier.price_pesewas)}
+                        </span>
+                      </div>
+
+                      {!isFree ? (
+                        <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-center text-xs font-medium text-slate-600">
+                          Payments coming soon
+                        </p>
+                      ) : past ? (
+                        <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-center text-xs font-medium text-slate-600">
+                          Event ended
+                        </p>
+                      ) : tierSoldOut ? (
+                        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-center text-xs font-semibold text-red-700">
+                          {eventSoldOut ? "Event sold out" : "Sold out"}
+                        </p>
+                      ) : userLimitReached ? (
+                        <p className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-center text-xs font-medium text-slate-600">
+                          Max {MAX_TICKETS_PER_USER_PER_EVENT} tickets claimed
+                        </p>
+                      ) : (
+                        <ClaimTicketButton
+                          eventId={event.id}
+                          ticketTypeId={tier.id}
+                          ticketTypeName={tier.name}
+                          maxClaimable={maxClaimable}
+                          isAuthenticated={isAuthenticated}
+                        />
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
 
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                 <span>
-                  Online ticket purchasing is coming in a future stage. Prices are listed in Ghana cedis (GH₵).
+                  Free tickets receive a unique QR code in My Tickets. Paid ticket checkout (GH₵) is coming in a future stage.
                 </span>
               </div>
             </div>
