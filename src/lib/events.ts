@@ -40,7 +40,7 @@ export async function listEvents(
   let queryBuilder = supabase
     .from("events")
     .select(
-      "id, name, description, event_date, venue, capacity, ticket_types ( id, name, price_pesewas, quantity_limit, sort_order )"
+      "id, name, description, event_date, venue, capacity, cancelled_at, ticket_types ( id, name, price_pesewas, quantity_limit, sort_order )"
     )
     .order("event_date", { ascending: true })
     .order("sort_order", { referencedTable: "ticket_types", ascending: true });
@@ -147,7 +147,7 @@ export async function getEventById(id: string): Promise<{
   const { data, error } = await supabase
     .from("events")
     .select(
-      "id, created_by, name, description, event_date, venue, capacity, created_at, updated_at, ticket_types ( id, event_id, name, price_pesewas, quantity_limit, sort_order, created_at )"
+      "id, created_by, name, description, event_date, venue, capacity, cancelled_at, created_at, updated_at, ticket_types ( id, event_id, name, price_pesewas, quantity_limit, sort_order, created_at )"
     )
     .eq("id", id)
     .order("sort_order", { referencedTable: "ticket_types", ascending: true })

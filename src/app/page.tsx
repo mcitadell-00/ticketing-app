@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { AlertCircle, CalendarPlus, Plus, Ticket } from "lucide-react";
+import { AlertCircle, CalendarPlus, CheckCircle2, Plus, Ticket } from "lucide-react";
 import { EventCard } from "@/components/EventCard";
 import { EventFilters } from "@/components/EventFilters";
 import { SupabaseSetupNotice } from "@/components/SupabaseSetupNotice";
@@ -10,6 +10,7 @@ interface HomePageProps {
   searchParams: Promise<{
     q?: string | string[];
     show?: string | string[];
+    deleted?: string | string[];
   }>;
 }
 
@@ -26,6 +27,7 @@ async function EventsContent({
   const params = await searchParams;
   const query = getParam(params.q).trim();
   const showParam = getParam(params.show);
+  const justDeleted = getParam(params.deleted) === "1";
   const upcomingOnly = showParam !== "all";
 
   const { events, error, configured, nowMs } = await listEvents({
@@ -35,6 +37,16 @@ async function EventsContent({
 
   return (
     <div className="space-y-6">
+      {justDeleted && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-3.5 text-sm text-teal-900"
+        >
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+          <span>Your event has been permanently deleted.</span>
+        </div>
+      )}
+
       <EventFilters
         key={`${query}:${upcomingOnly}`}
         initialQuery={query}

@@ -11,8 +11,20 @@ interface RawTicketRow {
   qr_token: string;
   claimed_at: string;
   events:
-    | { id: string; name: string; event_date: string; venue: string }
-    | Array<{ id: string; name: string; event_date: string; venue: string }>
+    | {
+        id: string;
+        name: string;
+        event_date: string;
+        venue: string;
+        cancelled_at: string | null;
+      }
+    | Array<{
+        id: string;
+        name: string;
+        event_date: string;
+        venue: string;
+        cancelled_at: string | null;
+      }>
     | null;
   ticket_types:
     | { id: string; name: string; price_pesewas: number }
@@ -65,7 +77,7 @@ export async function listMyTickets(): Promise<{
   const { data, error } = await supabase
     .from("tickets")
     .select(
-      "id, event_id, ticket_type_id, user_id, qr_token, claimed_at, events ( id, name, event_date, venue ), ticket_types ( id, name, price_pesewas )"
+      "id, event_id, ticket_type_id, user_id, qr_token, claimed_at, events ( id, name, event_date, venue, cancelled_at ), ticket_types ( id, name, price_pesewas )"
     )
     .eq("user_id", user.id)
     .order("claimed_at", { ascending: false });

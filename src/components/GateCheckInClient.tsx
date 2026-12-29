@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Ban,
   CheckCircle2,
   Clock,
   Keyboard,
@@ -67,10 +68,12 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
     return () => clearInterval(id);
   }, [handleRefresh]);
 
+  const isCancelled = Boolean(stats.cancelled_at);
+
   const handleCheckIn = useCallback(
     async (rawCode: string, clearManual = false) => {
       const code = rawCode.trim();
-      if (!code || isCheckingIn) return;
+      if (!code || isCheckingIn || isCancelled) return;
 
       setActionError(null);
       setIsCheckingIn(true);
@@ -100,7 +103,7 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
         setIsCheckingIn(false);
       }
     },
-    [isCheckingIn, stats.event_id]
+    [isCancelled, isCheckingIn, stats.event_id]
   );
 
   async function handleManualSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -109,7 +112,7 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
   }
 
   async function handleWalkIn(delta: 1 | -1) {
-    if (isAdjustingWalkIn) return;
+    if (isAdjustingWalkIn || isCancelled) return;
     if (delta === -1 && stats.walk_in_count <= 0) return;
 
     setActionError(null);
@@ -150,6 +153,18 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
 
   return (
     <div className="space-y-6">
+      {isCancelled && stats.cancelled_at && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm text-red-900"
+        >
+          <Ban className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+          <span>
+            This event was cancelled on {formatEventDateTime(stats.cancelled_at)}. Gate check-in and walk-in tracking are closed, and historical counts remain visible below.
+          </span>
+        </div>
+      )}
+
       {/* Live Attendance Stats */}
       <section aria-label="Live attendance dashboard" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -231,7 +246,7 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
           <button
             type="button"
             onClick={() => void handleWalkIn(-1)}
-            disabled={isAdjustingWalkIn || stats.walk_in_count <= 0}
+            disabled={isCancelled || isAdjustingWalkIn || stats.walk_in_count <= 0}
             className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
           >
             <Minus className="h-4 w-4" />
@@ -241,8 +256,8 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
           <button
             type="button"
             onClick={() => void handleWalkIn(1)}
-            disabled={isAdjustingWalkIn}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60 sm:flex-none"
+            disabled={isCancelled || isAdjustingWalkIn}
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
           >
             {isAdjustingWalkIn ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -299,56 +314,70 @@ export function GateCheckInClient({ initialStats }: GateCheckInClientProps) {
       {/* Camera Scanner + Manual Code Fallback */}
       <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <QrScanner
-            onScan={(code) => handleCheckIn(code, false)}
-            isBusy={isCheckingIn}
-          />
-
-          <form
-            onSubmit={handleManualSubmit}
-            className="space-y-2.5 border-t border-slate-200 pt-5"
-          >
-            <label
-              htmlFor="manual-ticket-code"
-              className="flex items-center gap-2 text-sm font-semibold text-slate-900"
-            >
-              <Keyboard className="h-4 w-4 text-teal-700" />
-              Manual code entry
-            </label>
-            <p className="text-xs text-slate-500">
-              Use this if the camera fails. Enter the short code (e.g.{" "}
-              <span className="font-mono font-medium">AP-1A2B3C4D</span>) or full QR token.
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="manual-ticket-code"
-                type="text"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                placeholder="AP-XXXXXXXX or full token"
-                autoCapitalize="characters"
-                autoComplete="off"
-                className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-base text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-              />
-              <button
-                type="submit"
-                disabled={isCheckingIn || !manualCode.trim()}
-                className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isCheckingIn ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  <>
-                    <TicketCheck className="h-4 w-4" />
-                    Check in
-                  </>
-                )}
-              </button>
+          {isCancelled ? (
+            <div className="rounded-2xl border border-dashed border-red-200 bg-red-50/60 px-5 py-8 text-center">
+              <Ban className="mx-auto h-8 w-8 text-red-500" />
+              <p className="mt-2 text-sm font-semibold text-red-900">
+                Check-in closed
+              </p>
+              <p className="mt-1 text-xs text-red-800">
+                This event has been cancelled. Tickets can no longer be scanned or checked in.
+              </p>
             </div>
-          </form>
+          ) : (
+            <>
+              <QrScanner
+                onScan={(code) => handleCheckIn(code, false)}
+                isBusy={isCheckingIn}
+              />
+
+              <form
+                onSubmit={handleManualSubmit}
+                className="space-y-2.5 border-t border-slate-200 pt-5"
+              >
+                <label
+                  htmlFor="manual-ticket-code"
+                  className="flex items-center gap-2 text-sm font-semibold text-slate-900"
+                >
+                  <Keyboard className="h-4 w-4 text-teal-700" />
+                  Manual code entry
+                </label>
+                <p className="text-xs text-slate-500">
+                  Use this if the camera fails. Enter the short code (e.g.{" "}
+                  <span className="font-mono font-medium">AP-1A2B3C4D</span>) or full QR token.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="manual-ticket-code"
+                    type="text"
+                    value={manualCode}
+                    onChange={(e) => setManualCode(e.target.value)}
+                    placeholder="AP-XXXXXXXX or full token"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-base text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isCheckingIn || !manualCode.trim()}
+                    className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-700 px-5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isCheckingIn ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Checking...
+                      </>
+                    ) : (
+                      <>
+                        <TicketCheck className="h-4 w-4" />
+                        Check in
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
         </section>
 
         {/* Tier Breakdown & Recent Check-ins */}

@@ -458,3 +458,63 @@ export async function refreshGateStatsAction(
 
   return { stats: data as GateStats };
 }
+
+export async function deleteEventAction(
+  eventId: string
+): Promise<{ error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Service is temporarily unavailable." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/events/${eventId}`)}`);
+  }
+
+  const { error } = await supabase.rpc("delete_event", {
+    p_event_id: eventId,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath("/tickets");
+  redirect("/?deleted=1");
+}
+
+export async function cancelEventAction(
+  eventId: string
+): Promise<{ error?: string; cancelledAt?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Service is temporarily unavailable." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/events/${eventId}`)}`);
+  }
+
+  const { data, error } = await supabase.rpc("cancel_event", {
+    p_event_id: eventId,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/events/${eventId}`);
+  revalidatePath(`/events/${eventId}/checkin`);
+  revalidatePath("/tickets");
+  return { cancelledAt: String(data) };
+}

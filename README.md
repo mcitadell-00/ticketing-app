@@ -21,8 +21,9 @@ In **Supabase Dashboard → SQL Editor → New query**, run:
 2. `supabase/migrations/0002_stage2_free_tickets.sql`
 3. `supabase/migrations/0003_stage3_checkin.sql`
 4. `supabase/migrations/0004_launch_polish.sql`
+5. `supabase/migrations/0005_event_cancel_delete.sql`
 
-*(All migrations are safe to run in order and preserve existing data.)*
+*(All migrations are safe to run in order and preserve existing data. Note: deleting a creator's auth account is blocked while any of their events have claimed tickets, so guests never lose their tickets.)*
 
 ### 2. Configure Environment Variables
 Copy `.env.example` to `.env.local` and fill in your values:

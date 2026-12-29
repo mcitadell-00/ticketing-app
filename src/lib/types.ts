@@ -32,6 +32,7 @@ export interface EventRecord {
   event_date: string;
   venue: string;
   capacity: number;
+  cancelled_at: string | null;
   created_at: string;
   updated_at: string;
   ticket_types: TicketTypeWithAvailability[];
@@ -46,6 +47,7 @@ export interface EventSummary {
   event_date: string;
   venue: string;
   capacity: number;
+  cancelled_at: string | null;
   ticket_types: Pick<
     TicketTypeRecord,
     "id" | "name" | "price_pesewas" | "quantity_limit" | "sort_order"
@@ -66,6 +68,7 @@ export interface ClaimedTicketRecord {
     name: string;
     event_date: string;
     venue: string;
+    cancelled_at: string | null;
   } | null;
   ticket_type: {
     id: string;
@@ -96,6 +99,7 @@ export interface GateStats {
   event_date: string;
   venue: string;
   capacity: number;
+  cancelled_at: string | null;
   tickets_claimed: number;
   tickets_checked_in: number;
   not_yet_arrived: number;
@@ -108,6 +112,7 @@ export interface GateStats {
 export type CheckInStatus =
   | "checked_in"
   | "already_checked_in"
+  | "cancelled"
   | "wrong_event"
   | "invalid"
   | "ambiguous";
