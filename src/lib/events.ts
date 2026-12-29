@@ -82,13 +82,14 @@ export async function listEvents(
   );
 
   if (availError) {
+    console.error("Availability lookup failed:", availError.message);
     return {
       events: rawEvents.map((e) => ({
         ...e,
         event_claimed: 0,
         event_remaining: e.capacity,
       })),
-      error: `Run supabase/migrations/0002_stage2_free_tickets.sql to enable availability tracking (${availError.message})`,
+      error: "Unable to load ticket availability right now. Please try again shortly.",
       configured: true,
       nowMs,
     };
@@ -171,9 +172,10 @@ export async function getEventById(id: string): Promise<{
   );
 
   if (availError) {
+    console.error("Event availability lookup failed:", availError.message);
     return {
       event: null,
-      error: `Run supabase/migrations/0002_stage2_free_tickets.sql to enable ticket availability (${availError.message})`,
+      error: "Unable to load ticket availability right now. Please try again shortly.",
       configured: true,
       nowMs,
     };

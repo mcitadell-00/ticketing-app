@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { getSiteUrl, isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { CheckInResult, GateStats } from "@/lib/types";
 import {
   checkInCodeSchema,
   claimFreeTicketsSchema,
   createEventInputSchema,
+  forgotPasswordSchema,
   loginSchema,
   parseGhsToPesewas,
+  resetPasswordSchema,
   sanitizeNextPath,
   signupSchema,
   walkInDeltaSchema,
@@ -20,6 +21,7 @@ import {
 export interface AuthActionState {
   error?: string;
   message?: string;
+  success?: boolean;
 }
 
 export interface CreateEventActionState {
@@ -29,16 +31,6 @@ export interface CreateEventActionState {
 
 export interface ClaimTicketActionState {
   error?: string;
-}
-
-async function getOrigin(): Promise<string> {
-  const headerList = await headers();
-  const host = headerList.get("x-forwarded-host") ?? headerList.get("host");
-  const protocol = headerList.get("x-forwarded-proto") ?? "http";
-  if (!host) {
-    return "http://localhost:3000";
-  }
-  return `${protocol}://${host}`;
 }
 
 export async function signInAction(
@@ -82,8 +74,15 @@ export async function signUpAction(
 ): Promise<AuthActionState> {
   if (!isSupabaseConfigured()) {
     return {
+      error: "Sign-up is temporarily unavailable. Please try again later.",
+    };
+  }
+
+  const siteUrl = getSiteUrl();
+  if (!siteUrl) {
+    return {
       error:
-        "Supabase is not configured yet. Copy .env.example to .env.local and add your Supabase URL and key.",
+        "Email verification is temporarily unavailable. Please contact support.",
     };
   }
 
@@ -97,8 +96,7 @@ export async function signUpAction(
   }
 
   const nextPath = sanitizeNextPath(String(formData.get("next") ?? "/"));
-  const origin = await getOrigin();
-  const emailRedirectTo = `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+  const emailRedirectTo = `${siteUrl}/auth/callback?next=${encodeURIComponent(nextPath)}`;
 
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -131,6 +129,98 @@ export async function signOutAction(): Promise<void> {
   }
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+export async function requestPasswordResetAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error: "Password reset is temporarily unavailable. Please try again later.",
+    };
+  }
+
+  const siteUrl = getSiteUrl();
+  if (!siteUrl) {
+    console.error("NEXT_PUBLIC_SITE_URL is missing or invalid.");
+    return {
+      error:
+        "Password reset is temporarily unavailable. Please contact support.",
+    };
+  }
+
+  const parsed = forgotPasswordSchema.safeParse({
+    email: String(formData.get("email") ?? ""),
+  });
+
+  if (!parsed.success) {
+    return { error: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
+  }
+
+  const supabase = await createClient();
+  const redirectTo = `${siteUrl}/auth/callback?next=/reset-password`;
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo,
+  });
+
+  if (error) {
+    console.error("Password reset request failed:", error.message);
+  }
+
+  // Always return the same message to prevent email enumeration.
+  return {
+    message:
+      "If an account exists for that email, we've sent a password reset link. Check your inbox and spam folder.",
+  };
+}
+
+export async function updatePasswordAction(
+  _prevState: AuthActionState,
+  formData: FormData
+): Promise<AuthActionState> {
+  if (!isSupabaseConfigured()) {
+    return {
+      error: "Password reset is temporarily unavailable. Please try again later.",
+    };
+  }
+
+  const parsed = resetPasswordSchema.safeParse({
+    password: String(formData.get("password") ?? ""),
+    confirmPassword: String(formData.get("confirmPassword") ?? ""),
+  });
+
+  if (!parsed.success) {
+    return {
+      error: parsed.error.issues[0]?.message ?? "Check your new password and try again.",
+    };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      error:
+        "Your reset link has expired or is invalid. Please request a new password reset email.",
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  revalidatePath("/", "layout");
+  return {
+    success: true,
+    message: "Your password has been updated. You're now signed in.",
+  };
 }
 
 export async function createEventAction(

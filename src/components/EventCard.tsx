@@ -18,6 +18,8 @@ export function EventCard({ event, nowMs }: EventCardProps) {
   const soldOut = !past && event.event_remaining <= 0;
   const tierCount = event.ticket_types.length;
   const startingPrice = formatStartingPrice(event.ticket_types);
+  const allPaid =
+    tierCount > 0 && event.ticket_types.every((tier) => tier.price_pesewas > 0);
 
   return (
     <Link
@@ -60,8 +62,17 @@ export function EventCard({ event, nowMs }: EventCardProps) {
       </div>
 
       <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
-        <span className="text-base font-bold text-slate-900">{startingPrice}</span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
+        <div className="min-w-0">
+          <span className="block text-base font-bold text-slate-900">
+            {startingPrice}
+          </span>
+          {allPaid && (
+            <span className="block text-xs font-medium text-slate-500">
+              Payments coming soon
+            </span>
+          )}
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
           <Ticket className="h-3.5 w-3.5" />
           {tierCount} {tierCount === 1 ? "tier" : "tiers"}
         </span>

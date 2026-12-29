@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/Header";
 import "./globals.css";
@@ -34,9 +35,15 @@ export default function RootLayout({
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
           {children}
         </main>
-        <footer className="border-t border-slate-200 bg-white py-5 text-center text-xs text-slate-500">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            AkwaabaPass · Stage 1 · Prices shown in Ghana cedis (GH₵)
+        <footer className="border-t border-slate-200 bg-white py-5 text-xs text-slate-500">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
+            <span>AkwaabaPass · Prices shown in Ghana cedis (GH₵)</span>
+            <Link
+              href="/privacy"
+              className="font-medium text-slate-600 transition hover:text-teal-700 hover:underline"
+            >
+              Privacy Policy
+            </Link>
           </div>
         </footer>
       </body>

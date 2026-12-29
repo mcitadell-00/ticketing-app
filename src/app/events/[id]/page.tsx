@@ -297,7 +297,7 @@ async function EventDetailContent({
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs leading-relaxed text-slate-600">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                 <span>
-                  Free tickets receive a unique QR code in My Tickets. Paid ticket checkout (GH₵) is coming in a future stage.
+                  Free tickets receive a unique QR code in My Tickets. Paid ticket types are labeled &ldquo;Payments coming soon&rdquo;.
                 </span>
               </div>
             </div>

@@ -36,3 +36,24 @@ export function requireSupabaseEnv(): SupabaseEnv {
 export function isSupabaseConfigured(): boolean {
   return getSupabaseEnv() !== null;
 }
+
+/**
+ * Returns the validated public base URL from NEXT_PUBLIC_SITE_URL (no trailing slash).
+ * Never derives origins from request headers so auth links cannot be spoofed.
+ */
+export function getSiteUrl(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}

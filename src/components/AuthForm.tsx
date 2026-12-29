@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { PasswordInput } from "@/components/PasswordInput";
 import type { AuthActionState } from "@/lib/actions";
 
 interface AuthFormProps {
@@ -35,8 +36,8 @@ export function AuthForm({
         </h1>
         <p className="text-sm text-slate-600">
           {isSignup
-            ? "Sign up to create and publish events in Ghana cedis."
-            : "Log in to create and publish events."}
+            ? "Sign up to create events and claim free tickets."
+            : "Log in to manage your events and tickets."}
         </p>
       </div>
 
@@ -84,21 +85,29 @@ export function AuthForm({
         </div>
 
         <div className="space-y-1.5">
-          <label
-            htmlFor="password"
-            className="block text-sm font-medium text-slate-800"
-          >
-            Password
-          </label>
-          <input
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="password"
+              className="block text-sm font-medium text-slate-800"
+            >
+              Password
+            </label>
+            {!isSignup && (
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            )}
+          </div>
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             autoComplete={isSignup ? "new-password" : "current-password"}
             minLength={isSignup ? 6 : 1}
             required
             placeholder={isSignup ? "At least 6 characters" : "Enter your password"}
-            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
           />
         </div>
 
@@ -149,6 +158,19 @@ export function AuthForm({
           </>
         )}
       </p>
+
+      {isSignup && (
+        <p className="mt-3 text-center text-xs text-slate-500">
+          By signing up, you agree to our{" "}
+          <Link
+            href="/privacy"
+            className="font-medium text-teal-700 hover:underline"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
+      )}
     </div>
   );
 }

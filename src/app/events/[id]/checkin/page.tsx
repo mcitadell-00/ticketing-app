@@ -57,11 +57,7 @@ async function CheckInContent({ params }: CheckInPageProps) {
         <div>
           <p className="font-semibold">Could not load gate check-in</p>
           <p className="mt-1 text-red-700">
-            {result.message} (Make sure you ran{" "}
-            <code className="rounded bg-red-100 px-1 py-0.5 font-mono text-xs">
-              supabase/migrations/0003_stage3_checkin.sql
-            </code>{" "}
-            in Supabase.)
+            Something went wrong while loading attendance data. Please refresh and try again.
           </p>
         </div>
       </div>

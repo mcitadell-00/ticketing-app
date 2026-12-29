@@ -45,6 +45,23 @@ export const signupSchema = z.object({
     .max(72, "Password must be 72 characters or fewer."),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+});
+
+export const resetPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(6, "Password must be at least 6 characters.")
+      .max(72, "Password must be 72 characters or fewer."),
+    confirmPassword: z.string().min(1, "Confirm your new password."),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match.",
+  });
+
 export const ticketTypeInputSchema = z.object({
   name: z
     .string()
@@ -171,7 +188,11 @@ export type CreateEventFormValues = {
 export function sanitizeNextPath(nextPath: string | null | undefined): string {
   if (!nextPath) return "/";
   const trimmed = nextPath.trim();
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\")
+  ) {
     return "/";
   }
   return trimmed;

@@ -1,45 +1,44 @@
-# AkwaabaPass — Event Ticketing Web App (Stages 1–3)
+# AkwaabaPass — Event Ticketing Web App
 
 A mobile-friendly public event ticketing web app built with **Next.js (App Router, TypeScript, Tailwind CSS)** and **Supabase (Postgres + Auth)**. All prices are listed in **Ghana cedis (GHS / GH₵)** and stored as integer **pesewas** (`100` pesewas = `GH₵1.00`).
 
+Currently supports **free tickets only**. Paid ticket types are clearly labeled **"Payments coming soon"**.
+
 ## Features
-### Stage 1
-- **Sign up, log in, and log out** with Supabase Auth (email & password)
-- **Create an event** (authenticated): name, optional description, future date & time, venue, capacity, and 1–20 dynamic ticket types with prices in `GH₵` (`0` = `Free`) and quantity limits
-- **Browse events** (public): search by event name or venue, toggle upcoming vs. all dates, and view event details
+- **Accounts & auth:** Sign up, log in, log out, and **password reset** (`/forgot-password` → `/reset-password`) via Supabase Auth
+- **Create events:** Name, optional description, future date & time, venue, capacity, and 1–20 ticket types with `GH₵` prices and per-tier quantity limits
+- **Public browsing:** Search by event name or venue, filter upcoming vs. all dates, and view live remaining counts
+- **Free ticket claiming:** Logged-in users can claim free tickets (up to 4 per user per event across all tiers and repeat claims), strictly enforced in Postgres under serialized row locks
+- **Unique QR codes:** View claimed tickets under **`/tickets` ("My Tickets")** — readable only by the ticket owner via Row Level Security
+- **Creator gate check-in:** Phone camera QR scanning (`html5-qrcode`) + manual code entry (`AP-XXXXXXXX` or full token) at `/events/[id]/checkin`, one-time check-in enforced in Postgres, live attendance dashboard (claimed, checked in, not yet arrived, separate walk-ins `+1` / Undo)
+- **Privacy & polish:** `/privacy` policy page, friendly error/404/loading states
 
-### Stage 2 (Free Tickets Only — No Payments Yet)
-- **Per-tier quantity limits** (`1..event.capacity`), while combined sales remain capped by `event.capacity`
-- **Free ticket claiming** for logged-in users with a **4-ticket-per-user-per-event limit** across all tiers and repeat claims
-- **Database-enforced invariants** under `events` → `ticket_types` `FOR UPDATE` row locks (free tiers only, future events only, per-user cap, tier limit, and event capacity)
-- **Unique QR codes** shown under **`/tickets` ("My Tickets")**, strictly private via RLS
-
-### Stage 3 (Gate QR Scanner & Live Dashboard — No Payments Yet)
-- **Creator-only gate check-in** at `/events/[id]/checkin` (enforced in UI and all database RPCs)
-- **Phone camera QR scanning** (`html5-qrcode`, rear camera, scan cooldown) + always-visible **manual code entry** (`AP-XXXXXXXX` or full `ap_...` token)
-- **One-time check-in enforced in Postgres** (conditional `UPDATE ... WHERE checked_in_at IS NULL` + `prevent_ticket_re_checkin` trigger, allowing `checked_in_by` → `NULL` on account deletion while keeping `checked_in_at` locked)
-- **Live dashboard** (auto-refreshes every 5s + manual Refresh): tickets claimed, checked in, not yet arrived, separate **walk-ins** counter with **+1** and **Undo (-1)**, tier breakdown, and recent check-ins
-
-## Setup Steps
+## Local Setup
 
 ### 1. Run Supabase Migrations (In Order)
 In **Supabase Dashboard → SQL Editor → New query**, run:
-1. `supabase/migrations/0001_stage1_init.sql` (Stage 1)
-2. `supabase/migrations/0002_stage2_free_tickets.sql` (Stage 2 — non-destructive)
-3. `supabase/migrations/0003_stage3_checkin.sql` (Stage 3 — non-destructive)
+1. `supabase/migrations/0001_stage1_init.sql`
+2. `supabase/migrations/0002_stage2_free_tickets.sql`
+3. `supabase/migrations/0003_stage3_checkin.sql`
+4. `supabase/migrations/0004_launch_polish.sql`
 
-### 2. Configure Auth Redirect URLs
-1. Open **Authentication → URL Configuration**.
-2. Set **Site URL** to `http://localhost:3000`.
-3. Under **Redirect URLs**, add `http://localhost:3000/auth/callback`.
+*(All migrations are safe to run in order and preserve existing data.)*
 
-### 3. Configure `.env.local`
-Copy `.env.example` to `.env.local` and fill in your credentials from **Project Settings → API (or API Keys)**:
+### 2. Configure Environment Variables
+Copy `.env.example` to `.env.local` and fill in your values:
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
+
+### 3. Configure Supabase Auth URLs (Local)
+In **Supabase Dashboard → Authentication → URL Configuration**:
+- **Site URL:** `http://localhost:3000`
+- **Redirect URLs:**
+  - `http://localhost:3000/auth/callback`
+  - `http://localhost:3000/auth/callback?next=/reset-password`
 
 ### 4. Run Locally
 ```bash
@@ -48,26 +47,44 @@ npm run dev
 ```
 Open http://localhost:3000.
 
-## Testing the Camera on Your Phone
-Mobile browsers require **HTTPS** (or `localhost`) to access the camera. `next.config.ts` already allows `*.trycloudflare.com` in `allowedDevOrigins`.
+## Deploy to Vercel (Private GitHub Repository)
 
-### Option 1 (Recommended — iPhone & Android): Cloudflare Tunnel
-1. Keep `npm run dev` running in terminal 1.
-2. In terminal 2, run:
+1. **Run migration 0004** (`supabase/migrations/0004_launch_polish.sql`) in **Supabase Dashboard → SQL Editor**.
+2. **Create a Private GitHub repository** (empty — do not initialize with a README or `.gitignore`).
+3. **Push your local repo:**
    ```bash
-   npx cloudflared tunnel --url http://localhost:3000
+   git remote add origin https://github.com/YOUR_USERNAME/YOUR_PRIVATE_REPO.git
+   git branch -M main
+   git push -u origin main
    ```
-3. Open the printed `https://....trycloudflare.com` URL on your phone, log in as the **event creator**, open your event → **Gate Check-in**, and tap **Start Camera**.
-4. Point the camera at a claimed ticket QR code displayed on your laptop (or a second phone on `/tickets`).
+   Confirm `.env.local` does **not** appear in the repository on GitHub (only `.env.example`).
+4. **Import into Vercel:**
+   - Go to https://vercel.com/new → **Import Git Repository**.
+   - Grant GitHub access to your private repository and select it.
+   - Confirm Framework Preset is **Next.js** (default build command `npm run build`).
+5. **Add Environment Variables in Vercel** (`Production` and `Preview`):
+   - `NEXT_PUBLIC_SUPABASE_URL` — your Supabase Project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — your Supabase Publishable or legacy Anon key
+   - `NEXT_PUBLIC_SITE_URL` — `https://YOUR_PROJECT.vercel.app` (no trailing slash; **required** for password reset and sign-up email links)
+   - *(Never add a `service_role` or secret key to Vercel client env vars.)*
+6. **Deploy** and note your assigned `https://YOUR_PROJECT.vercel.app` URL. If it differs from what you entered for `NEXT_PUBLIC_SITE_URL`, update `NEXT_PUBLIC_SITE_URL` in Vercel and redeploy.
+7. **Update Supabase Auth URL Configuration:**
+   - **Site URL:** `https://YOUR_PROJECT.vercel.app`
+   - **Redirect URLs** (add every exact URL below):
+     - `https://YOUR_PROJECT.vercel.app/auth/callback`
+     - `https://YOUR_PROJECT.vercel.app/auth/callback?next=/reset-password`
+     - `http://localhost:3000/auth/callback` *(keep for local dev)*
+     - `http://localhost:3000/auth/callback?next=/reset-password` *(keep for local dev)*
+8. **Configure Custom SMTP (Required Before Inviting Anyone):**
+   - In **Supabase Dashboard → Project Settings → Authentication → SMTP Settings**, connect a custom SMTP provider (e.g., Resend, Postmark, Brevo, or Amazon SES) with a verified sender domain.
+   - Supabase's built-in email sender is strictly rate-limited and **must** be replaced before inviting users, otherwise sign-up confirmation and password reset emails will fail or be dropped.
+9. **Live Smoke Test on Your Phone:**
+   - Open `https://YOUR_PROJECT.vercel.app` on your phone (HTTPS enables the rear camera natively — no tunnel needed).
+   - Test sign-up, password reset email delivery, browsing, `/privacy`, claiming a free ticket, and gate QR check-in.
 
-### Option 2 (Android only): Chrome USB Port Forwarding
-Connect via USB with USB debugging enabled, open `chrome://inspect/#devices` → **Port forwarding** (`3000` → `localhost:3000`), and open `http://localhost:3000` in Chrome on your phone.
-
-## Stage 3 Manual Test Checklist
-1. **Run Migration 0003:** Confirm existing events, tiers, and tickets remain intact (`walk_in_count = 0`, `checked_in_at = NULL`).
-2. **Creator-only access:** Logged-out visitors redirect to `/login`. Non-creators see no **Gate Check-in** button, get **Access denied** at `/events/[id]/checkin`, and get `42501` if calling the RPCs directly.
-3. **First check-in (camera & manual):** Scan a QR code or type `AP-XXXXXXXX` → green banner, **Checked in** +1, **Not yet arrived** -1, appears in **Recent check-ins**.
-4. **Duplicate check-in blocked:** Scan or enter the same ticket again → amber banner showing the exact first check-in timestamp; counts unchanged. Direct SQL `UPDATE tickets SET checked_in_at = NULL` fails via trigger.
-5. **Wrong event & invalid codes:** Scanning a ticket from a different event shows a red banner (`This ticket belongs to a different event.`); bogus codes show `Ticket not found for this event.`.
-6. **Walk-ins (+1 & Undo):** Tap **+1 Walk-in** twice → **Walk-ins** shows `2` and **Total inside** rises by `2`, while claimed/checked-in/waiting ticket counts stay unchanged. Tap **Undo (-1)** → drops to `1` and disables at `0`.
-7. **Live polling:** Open `/events/[id]/checkin` on phone and laptop — actions on one update the other within ~5 seconds.
+## Automated Checks
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
